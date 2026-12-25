@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ตรวจสถานีน้ำมัน แบบ ต.1/1</title>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<style>
+:root{--bg:#f3f6f6;--card:#fff;--ink:#14282c;--line:#d5e0e1;--main:#0b6670;--accent:#e9a11a}
+.dark{--bg:#0f1c20;--card:#172a2f;--ink:#e4eeef;--line:#2c454b;--main:#35a5ad;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 Prompt,sans-serif;background:var(--bg);color:var(--ink)}
+#app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+nav{background:var(--card);border-right:1px solid var(--line);padding:14px;position:sticky;top:0;height:100vh;overflow:auto}
+nav button{display:block;width:100%;text-align:left;border:0;background:none;color:inherit}
+nav button.on{background:var(--main);color:#fff}
+main{padding:24px;max-width:860px;width:100%;min-width:0}
+h2{margin-top:0;border-bottom:3px solid var(--accent)}h3{font-size:1rem;margin:24px 0 4px}
+label{display:block;margin:10px 0 2px}
+input,textarea,select{width:100%;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px}
+input[type=radio]{width:auto;margin-right:8px}
+button,.btn{font:inherit;cursor:pointer;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.primary{background:var(--main);color:#fff}.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.mic{display:flex;gap:6px;align-items:start}
+.thumbs img{width:140px;height:105px;object-fit:cover;border-radius:8px}
+@media(max-width:700px){#app{display:block}nav{height:auto;position:sticky;display:flex;overflow-x:auto;z-index:2;padding:6px}nav button{white-space:nowrap;width:auto}main{padding:14px}}
+#rep{background:#fff;color:#000;font-size:13px;line-height:1.7}
+#rep p{margin:2px 0;page-break-inside:avoid}#rep u{text-decoration:none;border-bottom:1px dotted #000;padding:0 8px}
+.wrap{overflow:auto;border:1px solid var(--line)}
+@media print{nav,.noprint{display:none!important}#app{display:block}main{padding:0;max-width:none}.wrap{border:0;overflow:visible}@page{size:A4;margin:15mm}}
+</style></head><body>
+<div id="app"><nav id="nav"></nav><main id="main"></main></div>
+<script>
+// รูปแบบฟิลด์: ชนิด|รหัส|ข้อความ|ตัวเลือก   (t ข้อความ, d วันที่, n ตัวเลข, a ข้อความยาว, r ตัวเลือก, h หัวข้อย่อย)
+const ok='ถูกต้อง;ไม่ถูกต้อง', has='มี;ไม่มี', q='ดีมาก;ดี;พอใช้;ต้องปรับปรุง';
+const F=s=>s.trim().split('\n');
+const dates=(k)=>[`d|${k}_issue|ออกให้เมื่อวันที่`,`d|${k}_exp|หมดอายุวันที่`];
+const why=k=>`a|${k}_why|เนื่องจาก / รายละเอียด`;
+const tanks=(p,title)=>[`h||${title}`,`r|${p}_pos|ตำแหน่งถัง|เหนือพื้นดิน;ใต้พื้นดิน`,
+ ...[['h','ชนิดไวไฟมาก'],['m','ชนิดไวไฟปานกลาง'],['l','ชนิดไวไฟน้อย']].flatMap(([c,n])=>[`h||${n}`,
+ ...[1,2,3].map(i=>`g|${p}${c}t${i}|ถัง รายการที่ ${i}|จำนวนถัง;ลิตรต่อถัง`),
+ ...[1,2,3].map(i=>`g|${p}${c}c${i}|ขวด/กระป๋อง/ถังน้ำมัน รายการที่ ${i}|จำนวน;ปริมาณรวม (ลิตร)`)])];
+const S=[
+['ข้อมูลการตรวจ',F(`t|place|เขียนที่
+d|date|วัน เดือน ปี ที่ตรวจตรา
+t|agency|โดยพนักงานเจ้าหน้าที่ตาม พ.ร.บ.ควบคุมน้ำมันเชื้อเพลิง พ.ศ. 2542 สังกัด`)],
+['1. สถานที่ประกอบกิจการ',F(`t|code|เลขที่รหัส (XX-XXXX)
+r|etype|1.1 ประเภทผู้ประกอบการ|บริษัท;หจก.;บุคคลธรรมดา
+t|owner|เจ้าของ/ผู้ครอบครองสถานประกอบการ
+t|by|โดย
+t|fname|ชื่อ
+t|lname|ชื่อสกุล
+t|sname|ชื่อสถานที่ประกอบการค้า (ป้ายชื่อ)
+t|no|ตั้งอยู่เลขที่
+t|moo|หมู่ที่
+t|soi|ตรอก/ซอย
+t|road|ถนน
+t|tambon|ตำบล/แขวง
+t|amphoe|อำเภอ/เขต
+t|prov|จังหวัด
+t|zip|รหัสไปรษณีย์
+t|tel|โทรศัพท์
+a|contact|สถานที่ที่ติดต่อได้
+r|agent|1.2 เป็นตัวแทนจำหน่ายของผู้ค้าน้ำมันตามมาตรา 7 พ.ร.บ.การค้าน้ำมันเชื้อเพลิง พ.ศ. 2543|เป็น;ไม่เป็น
+t|brand|เครื่องหมายการค้าบริษัท
+a|lao|1.3 ตั้งอยู่ในเขตองค์กรปกครองส่วนท้องถิ่น
+a|police|1.4 ตั้งอยู่ในเขตพื้นที่สถานีตำรวจ`)],
+['2. ประเภทกิจการ',F(`r|kind|ประเภทและลักษณะการประกอบกิจการควบคุม (เฉพาะกิจการที่ถ่ายโอนภารกิจให้ อปท.)|ประเภทที่ 1: สถานที่เก็บน้ำมันลักษณะที่ 1;ประเภทที่ 2: สถานที่เก็บน้ำมันลักษณะที่ 2;ประเภทที่ 2: สถานีบริการ ค ลักษณะที่ 1;ประเภทที่ 2: สถานีบริการ ง;ประเภทที่ 2: สถานีบริการ จ ลักษณะที่ 1;ประเภทที่ 3: สถานีบริการ ก;ประเภทที่ 3: สถานีบริการ ข;ประเภทที่ 3: สถานีบริการ ค ลักษณะที่ 2;ประเภทที่ 3: สถานีบริการ จ ลักษณะที่ 2`)],
+['3. หลักฐาน',[
+'r|c1type|3.1 หนังสือรับรองการจดทะเบียนตาม ป.พ.พ.|นิติบุคคล;บุคคลธรรมดา',`r|c1|ผลตรวจ|${ok}`,'t|c1no|ทะเบียนเลขที่','d|c1_issue|ออกให้เมื่อวันที่',why('c1'),
+`r|c2|3.2 จดทะเบียนผู้ค้าน้ำมัน มาตรา 11|${ok}`,'t|c2no|ทะเบียนเลขที่',...dates('c2'),why('c2'),
+'r|c3|3.3 ใบรับแจ้งประกอบกิจการประเภทที่ 2 (ธพ.น 2)|ถูกต้อง',
+'h||3.4 ใบอนุญาตประกอบกิจการประเภทที่ 3 (ธพ.น 3)','t|c4no|ใบอนุญาตเลขที่',...dates('c4'),'t|c4by|ผู้อนุญาต',
+'r|c5|3.5 ใบอนุญาตมีไว้ในครอบครองวัตถุอันตราย พ.ศ. 2535|ถูกต้อง;ไม่ถูกต้อง/ไม่มี','t|c5no|ใบอนุญาตเลขที่','t|c5yr|ประจำปี พ.ศ.',...dates('c5'),'t|c5by|ผู้อนุญาต',why('c5'),
+'r|c6|3.6 ใบอนุญาตใช้สถานที่ประกอบการค้าที่น่ารังเกียจหรืออาจเป็นอันตรายแก่สุขภาพ|ถูกต้อง;ไม่ถูกต้อง/ไม่มี','t|c6type|ใบอนุญาตประเภท','t|c6no|เลขที่','t|c6yr|ประจำปี พ.ศ.',...dates('c6'),'t|c6by|ผู้อนุญาต',why('c6'),
+'r|c7|3.7 กรมธรรม์ประกันภัยตามกฎกระทรวง|ได้จัดทำ;ไม่ได้จัดทำ','t|c7no|กรมธรรม์หมายเลข','t|c7type|ประเภท','n|c7sum|มูลค่าเอาประกัน (บาท)','t|c7co|บริษัทประกันภัย',why('c7'),
+`r|c8|3.8 ป้ายสถานบริการ 1 ป้าย และป้ายต่อต้านยาเสพติด 1 ป้าย (หากไม่มีให้ดำเนินการโดยด่วน ฝ่าฝืนมีความผิดตามมาตรา 15 ทวิ)|${has}`,
+`r|c9|3.9 แบบแผนผังบริเวณและแบบก่อสร้างที่ได้รับความเห็นชอบ (หากไม่มีให้จัดทำขอรับความเห็นชอบใหม่)|${has}`,
+`r|c10|3.10 ติดแสดงใบอนุญาตในที่เปิดเผยเห็นได้ง่าย|${ok}`,why('c10')]],
+['4. ถังเก็บและอุปกรณ์',[...tanks('s','4.1 ถังเก็บน้ำมัน (สถานที่เก็บ)'),...tanks('v','4.2 ถังเก็บน้ำมัน (สถานีบริการ)'),
+'g|d1|4.3 ตู้จ่ายชนิดไวไฟน้อย|ตู้;หัวจ่าย','g|d2|ตู้จ่ายชนิดไวไฟมาก|ตู้;หัวจ่าย','g|d3|ตู้จ่ายชนิดไวไฟน้อยและไวไฟมาก|ตู้;หัวจ่าย',`r|vent|4.4 ท่อระบายไอน้ำมันถังเก็บ|${ok}`,why('vent')]],
+['5. ป้องกันอัคคีภัย',['r|f2|บันทึกตรวจสถานที่เก็บน้ำมัน (แบบ ต.1/2)|แนบ','r|f3|บันทึกตรวจสถานีบริการน้ำมัน (แบบ ต.1/3)|แนบ','r|f4|บันทึกตรวจสถานีบริการประเภท ง (แบบ ต.1/4)|แนบ']],
+['6. สาธารณสุขและสิ่งแวดล้อม',[`r|h1|6.1 (1) ท่อรางระบายน้ำโดยรอบสถานประกอบกิจการ|${ok}`,why('h1'),`r|h2|6.1 (2) บ่อดักไขมัน ระบบบำบัดน้ำเสีย ห้องน้ำ ห้องส้วม ถูกหลักสุขาภิบาลก่อนปล่อยสู่ท่อสาธารณะ|${ok}`,why('h2'),
+...['ห้องน้ำ–ห้องส้วม','หลุมอัดฉีด ฮ้อยส์ท','สะพานฮ้อยส์ท ล้างรถ ห้องล้างรถ','พื้นที่ภายในสถานประกอบการ','อาคารซ่อมปะยางรถยนต์'].flatMap((n,i)=>[`r|k${i}|6.2 (${i+1}) ${n}|${q}`,why('k'+i)])]],
+['7. อื่นๆ และข้อเสนอแนะ',F(`r|train|7.1 พนักงานเติมน้ำมันได้รับการฝึกอบรม|ผ่านการฝึกอบรม;ไม่เคย
+r|alien|7.2 แรงงานต่างด้าวจดทะเบียน|${ok}
+n|alienN|จำนวน (คน)
+t|nation|ถือสัญชาติ
+n|staff|7.3 จำนวนพนักงานประจำ (คน)
+a|opinion|7.4 ความเห็นและข้อเสนอแนะของพนักงานเจ้าหน้าที่
+n|days|ให้แก้ไขภายใน (วัน) ตามมาตรา 53 และ 54
+d|from|นับตั้งแต่วันที่
+t|sign0|ชื่อผู้ประกอบการ/ผู้ครอบครอง
+t|sign1|พนักงานเจ้าหน้าที่ คนที่ 1
+t|sign2|พนักงานเจ้าหน้าที่ คนที่ 2
+t|sign3|พนักงานเจ้าหน้าที่ คนที่ 3`)]];
+const FIELDS=S.flatMap(s=>s[1].map(f=>f.split('|'))).filter(f=>f[0]!='h');
+const $=s=>document.querySelector(s), main=$('#main');
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const load=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const fresh=()=>({id:crypto.randomUUID(),d:{date:new Date().toLocaleDateString('sv')},photos:[]});
+let cfg=load('cfg')||{url:'',token:''}, R=load('draft')||fresh(), page=0, list=[];
+const draft=()=>store('draft',{...R,photos:R.photos.filter(p=>p.fileId).map(({src,...p})=>p)});
+const thDate=v=>v?new Date(v+'T00:00').toLocaleDateString('th-TH',{dateStyle:'long'}):'';
+async function api(action,body={}){
+ if(!cfg.url)throw Error('ยังไม่ได้ตั้งค่า URL ของ Apps Script');
+ const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({action,token:cfg.token,...body})})).json();
+ if(r.error)throw Error(r.error);return r;
+}
+const run=async fn=>{try{await fn()}catch(e){alert('ไม่สำเร็จ: '+e.message)}};
+function input([t,k,label,o]){
+ const v=R.d[k]??'';
+ if(t=='h')return`<h3>${label}</h3>`;
+ if(t=='r')return`<label><b>${label}</b></label>`+o.split(';').map(x=>`<label><input type="radio" name="${k}" value="${x}" ${v==x?'checked':''}>${x}</label>`).join('')+`<button data-clear="${k}">ล้างตัวเลือก</button>`;
+ if(t=='g')return`<label>${label}</label><div class="row">`+o.split(';').map((x,i)=>`<input type="number" min="0" inputmode="decimal" placeholder="${x}" aria-label="${x}" name="${k}_${i}" value="${esc(R.d[k+'_'+i])}" style="flex:1">`).join('')+'</div>';
+ const el=t=='a'?`<textarea name="${k}" rows="3">${esc(v)}</textarea>`:`<input name="${k}" type="${{d:'date',n:'number'}[t]||'text'}" value="${esc(v)}">`;
+ return`<label>${label}</label>`+(t=='a'||t=='t'?`<div class="mic">${el}<button data-mic="${k}" title="พูดเพื่อพิมพ์">🎤</button></div>`:el);
+}
+const MENU=[...S.map(s=>s[0]),'ภาพถ่ายและพิกัด','รายงาน / ส่งออก','รายการตรวจ','ตั้งค่า'];
+function show(i=page){
+ page=i;const n=S.length;
+ $('#nav').innerHTML=MENU.map((m,j)=>`<button data-page="${j}" class="${i==j?'on':''}">${m}</button>`).join('')+'<button data-act="theme">สลับโหมดมืด/สว่าง</button>';
+ let h=`<h2 class="noprint">${MENU[i]}</h2>`;
+ if(i<n)h+=S[i][1].map(f=>input(f.split('|'))).join('');
+ else if(i==n)h+=`<p>พิกัด: <b>${R.lat?R.lat+', '+R.lng+' (คลาดเคลื่อน ±'+R.acc+' ม.)':'ยังไม่มี'}</b></p><button data-act="gps">อ่านพิกัด GPS ใหม่</button>
+ <div class="row"><label class="btn">ถ่ายภาพ<input type="file" accept="image/*" capture="environment" hidden></label><label class="btn">เลือกจากเครื่อง<input type="file" accept="image/*" multiple hidden></label></div>
+ <div class="row thumbs">${R.photos.map((p,j)=>`<div>${p.src?`<img src="${p.src}" alt="ภาพที่ ${j+1}">`:`<button data-view="${j}">ดูภาพที่ ${j+1}</button>`}<br><button data-del="${j}">ลบ</button></div>`).join('')}</div>`;
+ else if(i==n+1)h+=`<div class="row noprint">${['pdf:PDF','word:Word','excel:Excel','csv:CSV','print:พิมพ์'].map(x=>{const[a,l]=x.split(':');return`<button data-act="${a}">${l}</button>`}).join('')}</div><div class="wrap"><div id="rep">กำลังสร้างรายงาน…</div></div>`;
+ else if(i==n+2)h+=`<button data-act="list">โหลดรายการ</button> <button data-act="new">สร้างการตรวจใหม่</button>`+list.map(r=>`<p><button data-open="${r.id}">${esc(r.sname||'(ไม่มีชื่อ)')} ${thDate(r.date)}</button></p>`).join('');
+ else h+=`<label>URL ของ Web App</label><input id="url" value="${esc(cfg.url)}"><label>รหัสเข้าใช้งาน</label><input id="token" type="password" value="${esc(cfg.token)}"><p><button class="primary" data-act="cfg">บันทึกการตั้งค่า</button></p>`;
+ if(i<=n)h+=`<div class="row">${i?`<button data-page="${i-1}">ก่อนหน้า</button>`:''}<button data-page="${i+1}">ถัดไป</button><button class="primary" data-act="save">บันทึกลง Google Sheet</button></div>`;
+ main.innerHTML=h;scrollTo(0,0);
+ if(i==n+1)report().then(x=>{if($('#rep'))$('#rep').innerHTML=x});
+}
+function gps(){
+ const id=R.id;
+ navigator.geolocation?.getCurrentPosition(p=>{if(R.id!=id)return;Object.assign(R,{lat:p.coords.latitude.toFixed(6),lng:p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)});draft();if(page==S.length)show()},
+ e=>alert('อ่านพิกัดไม่ได้: '+e.message),{enableHighAccuracy:true,timeout:20000});
+}
+// ประกอบภาพแผนที่จากไทล์ OpenStreetMap ให้พิกัดอยู่กึ่งกลาง
+async function mapImage(){
+ if(!R.lat)return'';
+ const z=16,n=256*2**z,x=(+R.lng+180)/360*n,s=Math.sin(R.lat*Math.PI/180),y=(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n;
+ const c=Object.assign(document.createElement('canvas'),{width:640,height:420}),g=c.getContext('2d'),x0=x-320,y0=y-210,jobs=[];
+ for(let tx=Math.floor(x0/256);tx*256<x0+640;tx++)for(let ty=Math.floor(y0/256);ty*256<y0+420;ty++)jobs.push(new Promise((ok,no)=>{const im=new Image();im.crossOrigin='anonymous';im.onload=()=>{g.drawImage(im,tx*256-x0,ty*256-y0);ok()};im.onerror=no;im.src=`https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`}));
+ try{await Promise.all(jobs)}catch{return''}
+ g.fillStyle='#d32';g.beginPath();g.arc(320,210,9,0,7);g.fill();
+ g.fillStyle='#fff';g.fillRect(440,402,200,18);g.fillStyle='#000';g.font='12px sans-serif';g.fillText('© OpenStreetMap contributors',448,415);
+ return c.toDataURL('image/png');
+}
+const val=k=>`<u>${esc(R.d[k])||'....................'}</u>`;
+async function report(){
+ const map=await mapImage();
+ let h=`<div style="padding:24px"><p style="text-align:right">(แบบ ต.1/1)</p><p style="text-align:center"><b>บันทึกการตรวจสถานที่ประกอบกิจการน้ำมันเชื้อเพลิง</b></p>`;
+ S.forEach(([title,fs],i)=>{
+  if(i)h+=`<p><b>${title}</b></p>`;
+  if(i==7)fs=fs.filter(f=>!/\|(sign\d)\|/.test(f));
+  fs.forEach(f=>{const[t,k,l,o]=f.split('|');
+   h+=t=='h'?`<p><b>${l}</b></p>`:t=='r'?`<p>${l} &nbsp; ${o.split(';').map(x=>(R.d[k]==x?'☑ ':'☐ ')+x).join(' &nbsp; ')}</p>`:
+   t=='g'?`<p>${l} &nbsp; ${o.split(';').map((x,j)=>x+' '+val(k+'_'+j)).join(' ')}${/t\d$/.test(k)?' รวม <u>'+(((R.d[k+'_0']||0)*(R.d[k+'_1']||0)).toLocaleString()||'')+'</u> ลิตร':''}</p>`:
+   `<p>${l} ${t=='d'?`<u>${thDate(R.d[k])||'....................'}</u>`:val(k)}</p>`});
+ });
+ h+=`<p>ผู้ประกอบการหรือผู้ครอบครองดูแลรับผิดชอบรับทราบข้อบกพร่อง และจะแก้ไขให้ถูกต้องตาม พ.ร.บ.ควบคุมน้ำมันเชื้อเพลิง พ.ศ. 2542 ต่อไป พร้อมนี้ได้ลงลายมือไว้เป็นหลักฐาน</p>`;
+ [0,1,2,3].forEach(i=>h+=`<p style="text-align:right;margin-top:28px">ลงชื่อ ................................ ${i?'พนักงานเจ้าหน้าที่':'ผู้ประกอบการ/ผู้ครอบครองดูแลรับผิดชอบ'}<br>(${val('sign'+i)})</p>`);
+ return h+`<div style="page-break-before:always;text-align:center"><p><b>แผนที่สังเขปแสดงจุดที่ตั้งสถานประกอบกิจการ</b></p>${map?`<img src="${map}" width="600">`:'<p>ไม่มีพิกัด หรือโหลดแผนที่ไม่ได้</p>'}<p>พิกัด ${R.lat||'-'}, ${R.lng||'-'}</p></div></div>`;
+}
+const name=()=>'ต1-1_'+(R.d.code||R.d.date||'report').replace(/[^\wก-๙-]/g,'_');
+function download(blob,file){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+const b64=s=>btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/.{76}/g,'$&\r\n');
+function word(){
+ const imgs=[];
+ const body=$('#rep').innerHTML.replace(/data:image\/png;base64,([^"]+)/g,(_,d)=>{imgs.push(d);return'file:///C:/map.png'});
+ const part=(type,loc,data)=>`--B\r\nContent-Type: ${type}\r\nContent-Transfer-Encoding: base64\r\nContent-Location: ${loc}\r\n\r\n${data}\r\n`;
+ const html=`<html><head><meta charset="utf-8"><style>body{font-family:'TH Sarabun New';font-size:15pt}p{margin:0}</style><\/head><body>${body}<\/body><\/html>`;
+ download(new Blob(['MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary="B"\r\n\r\n',part('text/html; charset="utf-8"','file:///C:/r.htm',b64(html)),...imgs.map(d=>part('image/png','file:///C:/map.png',d)),'--B--'],{type:'application/msword'}),name()+'.doc');
+}
+function sheet(){
+ const rows=[['หัวข้อ','ข้อมูล']];
+ FIELDS.forEach(([t,k,l,o])=>t=='g'?o.split(';').forEach((x,i)=>rows.push([`${k} ${l} ${x}`,R.d[k+'_'+i]||''])):rows.push([l,R.d[k]||'']));
+ rows.push(['ละติจูด',R.lat||''],['ลองจิจูด',R.lng||'']);
+ // กันสูตรแฝงเมื่อเปิดใน Excel
+ return XLSX.utils.aoa_to_sheet(rows.map(r=>r.map(v=>/^[=+\-@]/.test(v)?"'"+v:v)));
+}
+async function save(){
+ for(const p of R.photos)if(!p.fileId){p.fileId=(await api('photo',{id:R.id,data:p.src.split(',')[1]})).fileId;draft()}
+ await api('save',{record:{...R,photos:R.photos.map(p=>({fileId:p.fileId}))}});alert('บันทึกแล้ว');
+}
+const acts={
+ theme(){store('dark',document.body.classList.toggle('dark'))},
+ gps,save:async b=>{b.disabled=true;try{await save()}finally{b.disabled=false}},
+ cfg(){cfg={url:$('#url').value.trim(),token:$('#token').value};store('cfg',cfg);alert('บันทึกแล้ว')},
+ async list(){list=(await api('list')).rows;show()},
+ new(){if(confirm('เริ่มการตรวจใหม่? ข้อมูลที่ยังไม่บันทึกจะหายไป')){R=fresh();draft();show(0);gps()}},
+ print:()=>print(),word,
+ pdf:()=>html2pdf().set({margin:10,filename:name()+'.pdf',html2canvas:{scale:2,useCORS:true},jsPDF:{format:'a4'},pagebreak:{mode:['css','avoid-all']}}).from($('#rep')).save(),
+ excel(){const w=XLSX.utils.book_new();XLSX.utils.book_append_sheet(w,sheet(),'ต.1-1');XLSX.writeFile(w,name()+'.xlsx')},
+ csv(){download(new Blob(['\ufeff'+XLSX.utils.sheet_to_csv(sheet())],{type:'text/csv'}),name()+'.csv')}
+};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.page)show(+d.page);
+ else if(d.act)run(()=>acts[d.act](b));
+ else if(d.clear){delete R.d[d.clear];draft();show()}
+ else if(d.del){R.photos.splice(d.del,1);draft();show()}
+ else if(d.view)run(async()=>{const p=R.photos[d.view];p.src=(await api('img',{fileId:p.fileId})).src;show()});
+ else if(d.open)run(async()=>{R=(await api('get',{id:d.open})).record;draft();show(0)});
+ else if(d.mic){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return alert('เบราว์เซอร์นี้ไม่รองรับการพิมพ์ด้วยเสียง');
+  const r=new SR();r.lang='th-TH';b.textContent='⏺';
+  r.onresult=ev=>{const el=main.querySelector(`[name="${d.mic}"]`);if(!el)return;el.value+=(el.value?' ':'')+ev.results[0][0].transcript;el.dispatchEvent(new Event('input',{bubbles:true}))};
+  r.onend=()=>b.textContent='🎤';r.onerror=ev=>alert('ไมโครโฟน: '+ev.error);r.start()}
+});
+main.addEventListener('input',e=>{const t=e.target;if(t.name){R.d[t.name]=t.value;draft()}});
+main.addEventListener('change',e=>{if(e.target.type=='file')run(async()=>{
+ for(const f of e.target.files){const im=await createImageBitmap(f),k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');
+  c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);R.photos.push({src:c.toDataURL('image/jpeg',.8)})}
+ if(!R.lat)gps();show();
+})});
+if(load('dark'))document.body.classList.add('dark');
+show(0);if(!R.lat)gps();
+</script></body></html>
