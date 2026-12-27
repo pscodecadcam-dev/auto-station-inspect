@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ตรวจสถานีน้ำมัน แบบ ต.1/1</title>
-<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <style>
@@ -21,8 +21,10 @@ button,.btn{font:inherit;cursor:pointer;padding:8px 14px;border-radius:8px;borde
 .primary{background:var(--main);color:#fff}.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.mic{display:flex;gap:6px;align-items:start}
 .thumbs img{width:140px;height:105px;object-fit:cover;border-radius:8px}
 @media(max-width:700px){#app{display:block}nav{height:auto;position:sticky;display:flex;overflow-x:auto;z-index:2;padding:6px}nav button{white-space:nowrap;width:auto}main{padding:14px}}
-#rep{background:#fff;color:#000;font-size:13px;line-height:1.7}
-#rep p{margin:2px 0;page-break-inside:avoid}#rep u{text-decoration:none;border-bottom:1px dotted #000;padding:0 8px}
+#rep{background:#fff;color:#000;font:15px/1.75 Sarabun,sans-serif}.doc{padding:32px 40px;max-width:780px;margin:auto}
+#rep p{margin:1px 0;break-inside:avoid}#rep .h{break-after:avoid}#rep u{display:inline-block;text-decoration:none;border-bottom:1px dotted #555;text-align:center;line-height:1.4}
+#rep .o{display:inline-block;margin-right:14px}#rep table{border-collapse:collapse;margin:4px 0;break-inside:avoid}
+@media print{.doc{padding:0;max-width:none}}
 .wrap{overflow:auto;border:1px solid var(--line)}
 @media print{nav,.noprint{display:none!important}#app{display:block}main{padding:0;max-width:none}.wrap{border:0;overflow:visible}@page{size:A4;margin:15mm}}
 </style></head><body>
@@ -146,21 +148,123 @@ async function mapImage(){
  g.fillStyle='#fff';g.fillRect(440,402,200,18);g.fillStyle='#000';g.font='12px sans-serif';g.fillText('© OpenStreetMap contributors',448,415);
  return c.toDataURL('image/png');
 }
-const val=k=>`<u>${esc(R.d[k])||'....................'}</u>`;
+// ผังรายงาน: # หัวข้อ, > ย่อหน้า, {รหัส} ช่องเติม, [รหัส] ช่องเลือกทั้งหมด, (รหัส:ลำดับ) ช่องเลือกเดียว, @ ตารางถัง
+const LAYOUT=`เขียนที่ {place} วัน เดือน ปี ที่ตรวจตรา {date}
+โดยพนักงานเจ้าหน้าที่ตาม พ.ร.บ.ควบคุมน้ำมันเชื้อเพลิง พ.ศ. 2542 สังกัด {agency}
+#1. ตรวจสอบสถานที่ประกอบกิจการควบคุมน้ำมันเชื้อเพลิง เลขที่รหัส {code}
+>1.1 [etype] เจ้าของ/ผู้ครอบครอง {owner}
+>>โดย {by} ชื่อ {fname} ชื่อสกุล {lname}
+>>ชื่อสถานที่ประกอบการค้า (ป้ายชื่อ) {sname}
+>>ตั้งอยู่เลขที่ {no} หมู่ที่ {moo} ตรอก/ซอย {soi} ถนน {road}
+>>ตำบล/แขวง {tambon} อำเภอ/เขต {amphoe} จังหวัด {prov}
+>>รหัสไปรษณีย์ {zip} โทรศัพท์ {tel}
+>>สถานที่ที่ติดต่อได้ {contact}
+>1.2 ตัวแทนจำหน่ายของผู้ค้าน้ำมันตามมาตรา 7 [agent] เครื่องหมายการค้า {brand}
+>1.3 ตั้งอยู่ในเขตองค์กรปกครองส่วนท้องถิ่น {lao}
+>1.4 ตั้งอยู่ในเขตพื้นที่สถานีตำรวจ {police}
+#2. ประเภทและลักษณะการประกอบกิจการควบคุม
+>2.1 ประเภทที่ 1 ประกอบกิจการได้ทันที
+>>(kind:0)
+>2.2 ประเภทที่ 2 ต้องแจ้งพนักงานเจ้าหน้าที่ก่อนประกอบการ
+>>(kind:1)
+>>(kind:2)
+>>(kind:3)
+>>(kind:4)
+>2.3 ประเภทที่ 3 ต้องได้รับอนุญาตก่อนประกอบการ
+>>(kind:5)
+>>(kind:6)
+>>(kind:7)
+>>(kind:8)
+#3. ตรวจสอบหลักฐานที่เกี่ยวข้อง
+>3.1 หนังสือรับรองการจดทะเบียนตาม ป.พ.พ. [c1type]
+>>[c1] ทะเบียนเลขที่ {c1no} ออกให้เมื่อวันที่ {c1_issue}
+>>เนื่องจาก {c1_why}
+>3.2 จดทะเบียนผู้ค้าน้ำมันตาม พ.ร.บ.การค้าน้ำมันเชื้อเพลิง พ.ศ. 2543 มาตรา 11
+>>[c2] ทะเบียนเลขที่ {c2no}
+>>ออกให้เมื่อวันที่ {c2_issue} หมดอายุวันที่ {c2_exp}
+>>เนื่องจาก {c2_why}
+>3.3 ใบรับแจ้งประกอบกิจการควบคุมประเภทที่ 2 (ธพ.น 2) [c3]
+>3.4 ใบอนุญาตประกอบกิจการควบคุมประเภทที่ 3 (ธพ.น 3) เลขที่ {c4no}
+>>ออกให้เมื่อวันที่ {c4_issue} หมดอายุวันที่ {c4_exp}
+>>ผู้อนุญาต {c4by}
+>3.5 ใบอนุญาตมีไว้ในครอบครองวัตถุอันตราย พ.ศ. 2535
+>>[c5] เลขที่ {c5no} ประจำปี พ.ศ. {c5yr}
+>>ออกให้เมื่อวันที่ {c5_issue} หมดอายุวันที่ {c5_exp}
+>>ผู้อนุญาต {c5by} เนื่องจาก {c5_why}
+>3.6 ใบอนุญาตใช้สถานที่ประกอบการค้าที่น่ารังเกียจ หรืออาจเป็นอันตรายแก่สุขภาพ
+>>[c6] ประเภท {c6type} เลขที่ {c6no} พ.ศ. {c6yr}
+>>ออกให้เมื่อวันที่ {c6_issue} หมดอายุวันที่ {c6_exp}
+>>ผู้อนุญาต {c6by} เนื่องจาก {c6_why}
+>3.7 กรมธรรม์ประกันภัยตามกฎกระทรวง [c7]
+>>กรมธรรม์หมายเลข {c7no} ประเภท {c7type}
+>>มูลค่าเอาประกัน {c7sum} บาท บริษัท {c7co}
+>>เหตุที่ไม่ได้จัดทำ {c7_why}
+>3.8 ป้ายประชาสัมพันธ์สถานบริการ และป้ายต่อต้านยาเสพติด รวม 2 ป้าย [c8]
+>>หากไม่มี ให้ดำเนินการโดยด่วน ฝ่าฝืนมีความผิดตามมาตรา 15 ทวิ
+>3.9 แบบแผนผังบริเวณและแบบก่อสร้างที่ได้รับความเห็นชอบ [c9]
+>3.10 การติดแสดงใบอนุญาตไว้ในที่เปิดเผย [c10]
+>>เนื่องจาก {c10_why}
+#4. ตรวจสอบการเก็บ/ตั้งถังน้ำมันเชื้อเพลิง ระบบท่อและอุปกรณ์
+>4.1 สถานที่เก็บ [s_pos]
+@s
+>4.2 สถานีบริการ [v_pos]
+@v
+>4.3 ตู้จ่ายชนิดไวไฟน้อย {d1_0} ตู้ หัวจ่าย {d1_1} หัว
+>>ตู้จ่ายชนิดไวไฟมาก {d2_0} ตู้ หัวจ่าย {d2_1} หัว
+>>ตู้จ่ายชนิดไวไฟน้อยและไวไฟมาก {d3_0} ตู้ หัวจ่าย {d3_1} หัว
+>4.4 ท่อระบายไอน้ำมัน [vent] เนื่องจาก {vent_why}
+#5. การตรวจสอบด้านการป้องกันและระงับอัคคีภัย
+>สถานที่เก็บน้ำมันเชื้อเพลิง (แบบ ต.1/2) [f2]
+>สถานีบริการน้ำมันเชื้อเพลิง (แบบ ต.1/3) [f3]
+>สถานีบริการประเภท ง (แบบ ต.1/4) [f4]
+#6. การตรวจสอบด้านการสาธารณสุขและสิ่งแวดล้อม
+>6.1 งานด้านสุขาภิบาลและการระบายน้ำ
+>>1) ท่อรางระบายน้ำโดยรอบ [h1] {h1_why}
+>>2) บ่อดักไขมัน ระบบบำบัดน้ำเสีย ห้องน้ำ ห้องส้วม [h2] {h2_why}
+>6.2 ด้านความสะอาด
+>>1) ห้องน้ำ–ห้องส้วม [k0] {k0_why}
+>>2) หลุมอัดฉีด ฮ้อยส์ท [k1] {k1_why}
+>>3) สะพานฮ้อยส์ท ล้างรถ ห้องล้างรถ [k2] {k2_why}
+>>4) พื้นที่ภายในสถานประกอบการ [k3] {k3_why}
+>>5) อาคารซ่อมปะยางรถยนต์ [k4] {k4_why}
+#7. อื่นๆ ที่เกี่ยวข้อง
+>7.1 การฝึกอบรมพนักงานเติมน้ำมัน [train]
+>7.2 การจดทะเบียนแรงงานต่างด้าว [alien] จำนวน {alienN} คน สัญชาติ {nation}
+>7.3 จำนวนพนักงานประจำ {staff} คน
+>7.4 ความเห็นและข้อเสนอแนะของพนักงานเจ้าหน้าที่
+>>{opinion}`;
+const META=Object.fromEntries(FIELDS.map(f=>[f[1],f]));
+const fill=(k,w=60)=>{const v=META[k]?.[0]=='d'?thDate(R.d[k]):R.d[k];return`<u style="min-width:${w}px">&nbsp;${esc(v)}&nbsp;</u>`};
+const box=(k,x)=>`<span class="o">${R.d[k]==x?'☑':'☐'} ${x}</span>`;
+function table(p){
+ let h='<table border="1" cellspacing="0" cellpadding="3" width="100%"><tr><th>ชนิด</th><th>ภาชนะ</th><th>จำนวน</th><th>ลิตรต่อถัง</th><th>รวม (ลิตร)</th></tr>';
+ for(const[c,n]of[['h','ไวไฟมาก'],['m','ไวไฟปานกลาง'],['l','ไวไฟน้อย']]){
+  let rows=[];
+  for(const t of['t','c'])for(const i of[1,2,3]){const k=p+c+t+i,a=R.d[k+'_0'],b=R.d[k+'_1'];
+   if(a||b)rows.push([t=='t'?'ถัง':'ขวด/กระป๋อง/ถังน้ำมัน',a,t=='t'?b:'',t=='t'?(a&&b?a*b:''):b])}
+  if(!rows.length)rows=[['','','','']];
+  rows.forEach(r=>h+=`<tr><td>${n}</td>${r.map(v=>`<td align="center">${esc(v)||'-'}</td>`).join('')}</tr>`);
+ }
+ return h+'</table>';
+}
+function line(l){
+ if(l[0]=='@')return table(l[1]);
+ const head=l[0]=='#', level=head?0:l.match(/^>*/)[0].length;
+ const text=l.replace(/^[#>]+/,'')
+  .replace(/\{(\w+)\}/g,(_,k)=>fill(k,/why|contact|lao|police|opinion|agency|sname/.test(k)?220:60))
+  .replace(/\[(\w+)\]/g,(_,k)=>META[k][3].split(';').map(x=>box(k,x)).join(' '))
+  .replace(/\((\w+):(\d)\)/g,(_,k,i)=>box(k,META[k][3].split(';')[i].replace(/^.*?: /,'')));
+ return head?`<p class="h" style="margin:14px 0 4px;border-bottom:1px solid #000"><b>${text}</b></p>`:`<p style="margin-left:${level*24}px">${text}</p>`;
+}
 async function report(){
+ await document.fonts.load('16px Sarabun','ก');
  const map=await mapImage();
- let h=`<div style="padding:24px"><p style="text-align:right">(แบบ ต.1/1)</p><p style="text-align:center"><b>บันทึกการตรวจสถานที่ประกอบกิจการน้ำมันเชื้อเพลิง</b></p>`;
- S.forEach(([title,fs],i)=>{
-  if(i)h+=`<p><b>${title}</b></p>`;
-  if(i==7)fs=fs.filter(f=>!/\|(sign\d)\|/.test(f));
-  fs.forEach(f=>{const[t,k,l,o]=f.split('|');
-   h+=t=='h'?`<p><b>${l}</b></p>`:t=='r'?`<p>${l} &nbsp; ${o.split(';').map(x=>(R.d[k]==x?'☑ ':'☐ ')+x).join(' &nbsp; ')}</p>`:
-   t=='g'?`<p>${l} &nbsp; ${o.split(';').map((x,j)=>x+' '+val(k+'_'+j)).join(' ')}${/t\d$/.test(k)?' รวม <u>'+(((R.d[k+'_0']||0)*(R.d[k+'_1']||0)).toLocaleString()||'')+'</u> ลิตร':''}</p>`:
-   `<p>${l} ${t=='d'?`<u>${thDate(R.d[k])||'....................'}</u>`:val(k)}</p>`});
- });
- h+=`<p>ผู้ประกอบการหรือผู้ครอบครองดูแลรับผิดชอบรับทราบข้อบกพร่อง และจะแก้ไขให้ถูกต้องตาม พ.ร.บ.ควบคุมน้ำมันเชื้อเพลิง พ.ศ. 2542 ต่อไป พร้อมนี้ได้ลงลายมือไว้เป็นหลักฐาน</p>`;
- [0,1,2,3].forEach(i=>h+=`<p style="text-align:right;margin-top:28px">ลงชื่อ ................................ ${i?'พนักงานเจ้าหน้าที่':'ผู้ประกอบการ/ผู้ครอบครองดูแลรับผิดชอบ'}<br>(${val('sign'+i)})</p>`);
- return h+`<div style="page-break-before:always;text-align:center"><p><b>แผนที่สังเขปแสดงจุดที่ตั้งสถานประกอบกิจการ</b></p>${map?`<img src="${map}" width="600">`:'<p>ไม่มีพิกัด หรือโหลดแผนที่ไม่ได้</p>'}<p>พิกัด ${R.lat||'-'}, ${R.lng||'-'}</p></div></div>`;
+ const sign=i=>`<td width="50%" align="center" style="padding-top:36px">ลงชื่อ ..............................................<br>(${fill('sign'+i,180)})<br>${i?'พนักงานเจ้าหน้าที่':'ผู้ประกอบการ/ผู้ครอบครองดูแลรับผิดชอบ'}</td>`;
+ return`<div class="doc"><p style="text-align:right">(แบบ ต.1/1)</p><p style="text-align:center;font-size:1.25em"><b>บันทึกการตรวจสถานที่ประกอบกิจการน้ำมันเชื้อเพลิง</b></p>
+${LAYOUT.split('\n').map(line).join('')}
+<p style="text-indent:48px;margin-top:16px">อาศัยอำนาจตามมาตรา 53 และ 54 แห่งพระราชบัญญัติควบคุมน้ำมันเชื้อเพลิง พ.ศ. 2542 จึงให้คำแนะนำ ตักเตือน ให้ผู้ประกอบกิจการดำเนินการให้ถูกต้องภายในกำหนด ${fill('days')} วัน นับตั้งแต่วันที่ ${fill('from',130)} ผู้ประกอบการหรือผู้ครอบครองดูแลรับผิดชอบรับทราบข้อบกพร่อง และจะแก้ไขให้ถูกต้องตามพระราชบัญญัติฯ ต่อไป พร้อมนี้ได้ลงลายมือไว้เป็นหลักฐาน</p>
+<table width="100%" style="page-break-inside:avoid"><tr>${sign(0)}${sign(1)}</tr><tr>${sign(2)}${sign(3)}</tr></table>
+<div style="page-break-before:always;text-align:center"><p><b>แผนที่สังเขปแสดงจุดที่ตั้งสถานประกอบกิจการ</b></p>${map?`<img src="${map}" width="600">`:'<p>ไม่มีพิกัด หรือโหลดแผนที่ไม่ได้</p>'}<p>พิกัด ${R.lat||'-'}, ${R.lng||'-'}</p></div></div>`;
 }
 const name=()=>'ต1-1_'+(R.d.code||R.d.date||'report').replace(/[^\wก-๙-]/g,'_');
 function download(blob,file){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=file;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
