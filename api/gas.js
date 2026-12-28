@@ -1,5 +1,5 @@
 module.exports = async (req, res) => {
-  const url = (process.env.GAS_URL || '').trim();
+  const url = (process.env.GAS_URL || 'https://script.google.com/macros/s/AKfycbzrOO7yv_kxsNTRS-ZHmqFhR11Qd0-S_QmLoKWIBbNkJGC02YBFGLGAxzmI40ZBFCNX/exec').trim();
   const test = req.method !== 'POST';
   try {
     if (!url) throw new Error('ไม่พบ GAS_URL ใน Vercel');
