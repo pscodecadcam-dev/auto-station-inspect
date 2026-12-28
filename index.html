@@ -103,8 +103,14 @@ let cfg=load('cfg')||{url:'',token:''}, R=load('draft')||fresh(), page=0, list=[
 const draft=()=>store('draft',{...R,photos:R.photos.filter(p=>p.fileId).map(({src,...p})=>p)});
 const thDate=v=>v?new Date(v+'T00:00').toLocaleDateString('th-TH',{dateStyle:'long'}):'';
 async function api(action,body={}){
- if(!cfg.url)throw Error('ยังไม่ได้ตั้งค่า URL ของ Apps Script');
- const r=await(await fetch(cfg.url,{method:'POST',body:JSON.stringify({action,token:cfg.token,...body})})).json();
+ // บน Vercel เรียกผ่าน /api/gas เสมอ ไม่ให้เบราว์เซอร์ติดต่อ Google โดยตรง
+ const url=location.hostname.endsWith('.vercel.app')?'/api/gas':cfg.url;
+ if(!url)throw Error('ยังไม่ได้ตั้งค่า URL ของ Apps Script');
+ let res;
+ try{res=await fetch(url,{method:'POST',body:JSON.stringify({action,token:cfg.token,...body})})}
+ catch(e){throw Error(`เชื่อมต่อไม่ได้ (v2) ${new URL(url,location.href).href} : ${e.message}`)}
+ const text=await res.text();let r;
+ try{r=JSON.parse(text)}catch{throw Error(`คำตอบผิดรูปแบบ (v2) HTTP ${res.status} จาก ${url}`)}
  if(r.error)throw Error(r.error);return r;
 }
 const run=async fn=>{try{await fn()}catch(e){alert('ไม่สำเร็จ: '+e.message)}};
